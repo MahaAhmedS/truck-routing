@@ -6,6 +6,8 @@ Enter an origin, destination, departure time and load. The app finds truck route
 
 **Stack:** React, TypeScript, Material UI, MapLibre · Django, Django REST Framework · TomTom (routes and places) · Open-Meteo (weather)
 
+**Live site:** https://truck-routing-production.up.railway.app
+
 ## Run it locally
 
 You need Python 3.11+, Node.js 22.12+ and a free [TomTom API key](https://my.tomtom.com/keys).
@@ -110,7 +112,13 @@ End-to-end tests run the real app against stub providers. CI runs everything on 
 
 The `Dockerfile` builds one service: Django serves the API and the built frontend.
 
-**On Render (free, no card):** choose **New > Blueprint**, pick this repository, and paste your TomTom key when asked. `render.yaml` sets everything else.
+**On Railway** (used for the live site; the trial needs no card):
+
+1. Create a project from this repository. Railway finds the `Dockerfile` by itself.
+2. Under **Variables**, add `DJANGO_SECRET_KEY`, `TOMTOM_API_KEY` and `DJANGO_ALLOWED_HOSTS=.up.railway.app`, then deploy.
+3. Under **Settings > Networking**, generate a domain for port 8080.
+
+**On Render:** choose **New > Blueprint** and pick this repository. `render.yaml` sets everything except your TomTom key. Render asks for a card, even on its free plan.
 
 **On any other Docker host**, set:
 
