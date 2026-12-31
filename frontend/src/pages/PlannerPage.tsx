@@ -6,7 +6,12 @@ import useMediaQuery from '@mui/material/useMediaQuery';
 import type { Theme } from '@mui/material/styles';
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { isWaitingForService, useAnalysis, useHeatmap } from '../api/queries';
+import {
+  isWaitingForService,
+  useAnalysis,
+  useDepartures,
+  useHeatmap,
+} from '../api/queries';
 import type { HeatmapLayer, Interval } from '../api/types';
 import { ForecastPanel } from '../features/heatmap/ForecastPanel';
 import { createTimeline } from '../features/heatmap/timeline';
@@ -37,6 +42,11 @@ export function PlannerPage() {
   const interval = parseInterval(params.get('interval'));
   const analysis = useAnalysis(tripId, interval);
   const heatmap = useHeatmap(tripId, analysis.isSuccess);
+  const departures = useDepartures(
+    tripId,
+    interval,
+    analysis.isSuccess && !analysis.isPlaceholderData,
+  );
 
   const [draft, setDraft] = useState(emptyDraft);
   const [layer, setLayer] = useState<HeatmapLayer>('risk');
@@ -128,12 +138,14 @@ export function PlannerPage() {
           {tripId ? (
             <ResultsPanel
               analysis={analysis}
+              departures={departures}
               selectedRoute={selectedRoute}
               interval={interval}
               onIntervalChange={changeInterval}
               onSelectRoute={selectRoute}
               onSelectCheckpoint={setCheckpointIndex}
               onEdit={editTrip}
+              onPlanned={(id, planned) => showTrip(id, draftFromTrip(planned))}
             />
           ) : (
             <TripForm

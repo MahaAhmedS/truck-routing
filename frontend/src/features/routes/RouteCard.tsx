@@ -76,7 +76,7 @@ export function RouteCard({
           {formatMiles(route.distance_miles)}
         </Typography>
       </Stack>
-      <RiskBar route={route} />
+      <RiskBar milesByLevel={route.miles_by_level} />
     </ButtonBase>
   );
 }

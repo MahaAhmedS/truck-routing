@@ -27,6 +27,18 @@ export function formatTime(moment: string | number | Date, timeZone: string): st
     .replace(',', '');
 }
 
+/** For example ["2:40", "PM"], or ["2", "PM"] on the hour, for narrow labels. */
+export function clockParts(moment: string, timeZone: string): [string, string] {
+  const [time = '', period = ''] = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+  })
+    .format(new Date(moment))
+    .split(/\s/);
+  return [time.replace(':00', ''), period];
+}
+
 /** For example "Thu, Dec 31, 2:40 PM CST". */
 export function formatDateTime(moment: string | number | Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-US', {

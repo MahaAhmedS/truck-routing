@@ -99,6 +99,7 @@ REST_FRAMEWORK = {
         "places": "60/min",
         "trips": "60/hour",
         "analysis": "30/min",
+        "departures": "30/min",
         "heatmap": "30/min",
     },
     "NUM_PROXIES": None if DEBUG else 1,

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from django.core.cache import cache
 from django.utils import timezone
 
+from trips.domain.departures import LONGEST_WAIT_HOURS
 from trips.domain.forecast import HourlyForecast
 from trips.providers.types import Coordinate
 
@@ -44,10 +45,11 @@ class ForecastWindow:
     def for_trip(cls, departure_at: datetime, longest_seconds: float) -> "ForecastWindow":
         first = min(departure_at, timezone.now()).astimezone(UTC)
         start = first.replace(hour=0, minute=0, second=0, microsecond=0)
-        # The heatmap runs for 48 hours, or the drive may be longer. One spare hour is needed
-        # because rain and snow are reported at the end of their hour.
+        # The heatmap runs for 48 hours. A long drive that also leaves later may need more. One
+        # spare hour is needed because rain and snow are reported at the end of their hour.
         needed = departure_at + max(
-            timedelta(hours=HEATMAP_HOURS), timedelta(seconds=longest_seconds)
+            timedelta(hours=HEATMAP_HOURS),
+            timedelta(hours=LONGEST_WAIT_HOURS, seconds=longest_seconds),
         )
         needed += timedelta(hours=2)
         fits = (days for days in WINDOW_DAYS if start + timedelta(days=days) >= needed)

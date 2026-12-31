@@ -9,8 +9,9 @@ import Typography from '@mui/material/Typography';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from '../api/client';
 import { isWaitingForService } from '../api/queries';
-import type { Analysis, Interval, Route, Trip } from '../api/types';
+import type { Analysis, DepartureComparison, Interval, Route, Trip } from '../api/types';
 import { CheckpointList } from '../features/checkpoints/CheckpointList';
+import { DepartureTimes } from '../features/departures/DepartureTimes';
 import { Recommendation } from '../features/routes/Recommendation';
 import { RouteCard } from '../features/routes/RouteCard';
 import { IntervalToggle } from '../features/trip-form/IntervalToggle';
@@ -19,22 +20,26 @@ import { formatDateTime, formatPounds, formatTime } from '../lib/format';
 
 interface ResultsPanelProps {
   analysis: UseQueryResult<Analysis>;
+  departures: UseQueryResult<DepartureComparison>;
   selectedRoute: Route | undefined;
   interval: Interval;
   onIntervalChange: (interval: Interval) => void;
   onSelectRoute: (routeId: number) => void;
   onSelectCheckpoint: (index: number) => void;
   onEdit: () => void;
+  onPlanned: (tripId: string, planned: Trip) => void;
 }
 
 export function ResultsPanel({
   analysis,
+  departures,
   selectedRoute,
   interval,
   onIntervalChange,
   onSelectRoute,
   onSelectCheckpoint,
   onEdit,
+  onPlanned,
 }: ResultsPanelProps) {
   if (analysis.isPending)
     return <LoadingResults waiting={isWaitingForService(analysis)} />;
@@ -59,6 +64,7 @@ export function ResultsPanel({
     <Stack spacing={2.5}>
       <TripSummary trip={trip} onEdit={onEdit} />
       <Recommendation recommendation={recommendation} />
+      <DepartureTimes trip={trip} departures={departures} onPlanned={onPlanned} />
       {routes.length < 3 && (
         <Alert severity="info">
           Only{' '}

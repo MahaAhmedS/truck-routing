@@ -1,6 +1,13 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { ApiError, getJson, postJson } from './client';
-import type { Analysis, Heatmap, Interval, Place, TripInput } from './types';
+import type {
+  Analysis,
+  DepartureComparison,
+  Heatmap,
+  Interval,
+  Place,
+  TripInput,
+} from './types';
 
 const FORECAST_STALE_MS = 10 * 60 * 1000;
 export const MIN_PLACE_QUERY = 3;
@@ -57,6 +64,25 @@ export function useAnalysis(tripId: string | undefined, interval: Interval) {
     // Keep the current results on screen while the interval changes, but not across trips.
     ...waitWhenBusy,
     placeholderData: (previous) => (previous?.trip.id === tripId ? previous : undefined),
+  });
+}
+
+/** Compares later departures. Enable it after the analysis, which fetches the same weather. */
+export function useDepartures(
+  tripId: string | undefined,
+  interval: Interval,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['departures', tripId, interval],
+    queryFn: ({ signal }) =>
+      getJson<DepartureComparison>(
+        `/trips/${tripId}/departures?interval=${interval}`,
+        signal,
+      ),
+    enabled: Boolean(tripId) && enabled,
+    staleTime: FORECAST_STALE_MS,
+    ...waitWhenBusy,
   });
 }
 

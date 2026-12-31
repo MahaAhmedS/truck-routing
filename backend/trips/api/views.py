@@ -11,12 +11,14 @@ from rest_framework.views import APIView
 from trips.models import Trip
 from trips.services.analyse_trip import analyse_trip
 from trips.services.build_heatmap import build_heatmap
+from trips.services.compare_departures import compare_departures
 from trips.services.places import search_places
 from trips.services.plan_trip import plan_trip
 
 from .serializers import (
     AnalysisQuerySerializer,
     AnalysisSerializer,
+    DepartureComparisonSerializer,
     HealthSerializer,
     HeatmapSerializer,
     PlaceQuerySerializer,
@@ -82,6 +84,19 @@ class AnalysisView(APIView):
         query.is_valid(raise_exception=True)
         analysis = analyse_trip(get_trip(trip_id), query.validated_data["interval"])
         return Response(AnalysisSerializer(analysis).data)
+
+
+class DeparturesView(APIView):
+    """Compares leaving at the planned time with leaving up to 24 hours later."""
+
+    throttle_scope = "departures"
+
+    @extend_schema(parameters=[AnalysisQuerySerializer], responses=DepartureComparisonSerializer)
+    def get(self, request: Request, trip_id: UUID) -> Response:
+        query = AnalysisQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        comparison = compare_departures(get_trip(trip_id), query.validated_data["interval"])
+        return Response(DepartureComparisonSerializer(comparison).data)
 
 
 class HeatmapView(APIView):

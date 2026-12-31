@@ -6,16 +6,17 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from trips.domain.checkpoints import INTERVALS_MILES
+from trips.domain.ranking import RouteTotals
 from trips.domain.risk import RiskLevel
 from trips.domain.track import miles_between
 from trips.providers.types import Place
 from trips.services.analyse_trip import Checkpoint, RouteAnalysis
 from trips.services.build_heatmap import Heatmap
+from trips.services.compare_departures import DepartureOption
 from trips.services.geography import in_service_area, timezone_at
-from trips.services.plan_trip import TripRequest
+from trips.services.plan_trip import MAX_DAYS_AHEAD, TripRequest
 
 MAX_LOAD_LB = 100_000
-MAX_DAYS_AHEAD = 10
 PAST_TOLERANCE = timedelta(minutes=15)
 UNKNOWN = "unknown"
 LEVEL_CHOICES = [*(level.name.lower() for level in RiskLevel), UNKNOWN]
@@ -215,6 +216,11 @@ class RiskSegmentSerializer(serializers.Serializer):
         return coordinates(segment.points)
 
 
+def miles_by_level(totals: RouteTotals) -> dict[str, float]:
+    miles = {level_name(level): round(totals.miles(level), 1) for level in RiskLevel}
+    return miles | {UNKNOWN: round(totals.unknown_miles, 1)}
+
+
 class RouteSerializer(serializers.Serializer):
     id = serializers.IntegerField(source="position")
     name = serializers.CharField()
@@ -230,8 +236,7 @@ class RouteSerializer(serializers.Serializer):
 
     @extend_schema_field(serializers.DictField(child=serializers.FloatField()))
     def get_miles_by_level(self, route: RouteAnalysis) -> dict[str, float]:
-        miles = {level_name(level): round(route.totals.miles(level), 1) for level in RiskLevel}
-        return miles | {UNKNOWN: round(route.totals.unknown_miles, 1)}
+        return miles_by_level(route.totals)
 
     @extend_schema_field(CoordinateList)
     def get_path(self, route: RouteAnalysis):
@@ -254,6 +259,26 @@ class AnalysisSerializer(serializers.Serializer):
     generated_at = serializers.DateTimeField()
     recommendation = RecommendationSerializer()
     routes = RouteSerializer(many=True)
+
+
+class DepartureOptionSerializer(serializers.Serializer):
+    wait_hours = serializers.IntegerField()
+    departure_at = serializers.DateTimeField()
+    arrival_at = serializers.DateTimeField()
+    is_safe = serializers.BooleanField(help_text="False when every route has No Travel miles.")
+    route_id = serializers.IntegerField(help_text="The best route when leaving at this time.")
+    route_name = serializers.CharField()
+    miles_by_level = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.DictField(child=serializers.FloatField()))
+    def get_miles_by_level(self, option: DepartureOption) -> dict[str, float]:
+        return miles_by_level(option.totals)
+
+
+class DepartureComparisonSerializer(serializers.Serializer):
+    best_wait_hours = serializers.IntegerField(help_text="0 means leave at the planned time.")
+    reason = serializers.CharField()
+    options = DepartureOptionSerializer(many=True)
 
 
 class HeatmapLayersSerializer(serializers.Serializer):

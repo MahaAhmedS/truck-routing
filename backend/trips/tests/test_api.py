@@ -1,5 +1,5 @@
 import copy
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -408,3 +408,118 @@ def test_unknown_and_expired_trips_are_not_found(client, providers):
 def test_invalid_interval_is_rejected(client, providers):
     trip_id = post_trip(client).json()["id"]
     assert client.get(f"/api/v1/trips/{trip_id}/analysis?interval=5").status_code == 400
+
+
+def closed_until(hours: float, wind_mph: float = 60):
+    """Weather that closes every road until `hours` from now, then clears everywhere."""
+
+    def override(request):
+        if "/v1/forecast" not in str(request.url):
+            return None
+        from tools.stub_providers import respond
+
+        clears_at = datetime.now(UTC) + timedelta(hours=hours)
+        _, body = respond(str(request.url))
+        for location in body if isinstance(body, list) else [body]:
+            hourly = location["hourly"]
+            times = [datetime.fromisoformat(t).replace(tzinfo=UTC) for t in hourly["time"]]
+            hourly["wind_speed_10m"] = [wind_mph if t < clears_at else 5 for t in times]
+            for name in ("rain", "showers", "snowfall"):
+                hourly[name] = [0] * len(times)
+        return httpx.Response(200, json=body)
+
+    return override
+
+
+def departures(client, trip_id, interval=25) -> dict:
+    response = client.get(f"/api/v1/trips/{trip_id}/departures?interval={interval}")
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_departures_match_the_analysis_and_need_no_new_requests(client, providers):
+    trip_id = post_trip(client).json()["id"]
+    analysis = client.get(f"/api/v1/trips/{trip_id}/analysis?interval=10").json()
+    before = len(providers.requests)
+    data = departures(client, trip_id, interval=10)
+    assert len(providers.requests) == before
+
+    assert [o["wait_hours"] for o in data["options"]] == list(range(0, 25, 3))
+    planned = data["options"][0]
+    best_id = analysis["recommendation"]["ranking"][0]
+    best_route = next(r for r in analysis["routes"] if r["id"] == best_id)
+    assert planned["departure_at"] == analysis["trip"]["departure_at"]
+    assert planned["route_id"] == best_id
+    assert planned["route_name"] == best_route["name"]
+    assert planned["arrival_at"] == best_route["arrival_at"]
+    assert planned["miles_by_level"] == best_route["miles_by_level"]
+
+
+def test_each_departure_matches_a_trip_planned_for_that_time(client, providers):
+    """The comparison must promise what planning the later trip then shows."""
+    start = datetime.now(ZoneInfo("America/Chicago")).replace(second=0, microsecond=0)
+    trip_id = post_trip(client, departure_local=f"{start:%Y-%m-%dT%H:%M}").json()["id"]
+    for option in departures(client, trip_id)["options"]:
+        moment = datetime.fromisoformat(option["departure_at"])
+        later = f"{moment.astimezone(ZoneInfo('America/Chicago')):%Y-%m-%dT%H:%M}"
+        later_id = post_trip(client, departure_local=later).json()["id"]
+        analysis = client.get(f"/api/v1/trips/{later_id}/analysis?interval=25").json()
+        best = analysis["routes"][analysis["recommendation"]["ranking"][0]]
+        assert option["miles_by_level"] == best["miles_by_level"]
+        assert option["route_name"] == best["name"]
+        assert option["is_safe"] is (analysis["recommendation"]["route_id"] is not None)
+
+
+def test_waiting_is_advised_when_the_road_opens_later(client, providers):
+    providers.override = closed_until(hours=8.5)
+    trip_id = post_trip(client, departure_local=local(hours=1)).json()["id"]
+    analysis = client.get(f"/api/v1/trips/{trip_id}/analysis").json()
+    assert analysis["recommendation"]["route_id"] is None
+
+    data = departures(client, trip_id)
+    # Leaving 9 hours later is the first time the whole drive is in the clear.
+    assert data["best_wait_hours"] == 9
+    assert data["reason"] == "Every route has No Travel conditions at your planned time."
+    assert [o["is_safe"] for o in data["options"]] == [False] * 3 + [True] * 6
+
+
+def test_no_wait_is_advised_when_nothing_improves(client, providers):
+    providers.override = closed_until(hours=0)
+    data = departures(client, post_trip(client).json()["id"])
+    assert data["best_wait_hours"] == 0
+    assert data["reason"] == "Leaving up to 24 hours later would not be clearly safer."
+
+    cache.clear()
+    providers.override = closed_until(hours=1000)
+    data = departures(client, post_trip(client).json()["id"])
+    assert data["best_wait_hours"] == 0
+    assert not any(option["is_safe"] for option in data["options"])
+    assert "does not avoid No Travel" in data["reason"]
+
+
+def test_departures_that_cannot_be_planned_are_left_out(client, providers):
+    # Ten days ahead is the last time that can be planned.
+    late = post_trip(client, departure_local=local(hours=24 * 10 - 7)).json()["id"]
+    assert [o["wait_hours"] for o in departures(client, late)["options"]] == [0, 3, 6]
+
+    # A link opened hours after it was made must not suggest a time in the past.
+    old = post_trip(client).json()["id"]
+    Trip.objects.filter(pk=old).update(departure_at=timezone.now() - timedelta(hours=7))
+    assert [o["wait_hours"] for o in departures(client, old)["options"]][:2] == [0, 9]
+
+
+def test_a_two_day_drive_has_weather_for_every_departure(client, providers):
+    trip_id = post_trip(client, origin=NEW_YORK, destination=LOS_ANGELES).json()["id"]
+    data = departures(client, trip_id, interval=50)
+    assert len(data["options"]) == 9
+    assert all(option["miles_by_level"]["unknown"] == 0 for option in data["options"])
+
+
+def test_departures_report_the_same_errors_as_the_analysis(client, providers):
+    trip_id = post_trip(client, origin=NEW_YORK, destination=LOS_ANGELES).json()["id"]
+    response = client.get(f"/api/v1/trips/{trip_id}/departures?interval=10")
+    assert response.status_code == 422
+    assert error_of(response)["code"] == "interval_too_fine"
+    missing = "00000000-0000-0000-0000-000000000000"
+    assert client.get(f"/api/v1/trips/{missing}/departures").status_code == 404
+    assert client.get(f"/api/v1/trips/{trip_id}/departures?interval=7").status_code == 400

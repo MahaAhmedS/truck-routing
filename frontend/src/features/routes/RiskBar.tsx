@@ -1,17 +1,17 @@
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import type { RiskLevel, Route } from '../../api/types';
+import type { RiskLevel } from '../../api/types';
 import { formatMiles } from '../../lib/format';
 import { LEVELS, RISK } from '../../lib/risk';
 
 const ORDER: RiskLevel[] = [...LEVELS, 'unknown'];
 
-/** How the route's miles split across risk levels, as a bar with a written key. */
-export function RiskBar({ route }: { route: Route }) {
+/** How a route's miles split across risk levels, as a bar with a written key. */
+export function RiskBar({ milesByLevel }: { milesByLevel: Record<RiskLevel, number> }) {
   const parts = ORDER.map((level) => ({
     level,
-    miles: route.miles_by_level[level],
+    miles: milesByLevel[level],
   })).filter((part) => part.miles > 0);
 
   return (

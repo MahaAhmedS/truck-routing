@@ -2,7 +2,7 @@
 
 Helps a truck driver choose the safest of three routes using weather, load weight and travel time.
 
-Enter an origin, destination, departure time and load. The app finds truck routes, checks the forecast at every checkpoint for the time the truck will be there, and recommends a route with the reason. A heatmap shows the weather along the trip for the 48 hours after departure.
+Enter an origin, destination, departure time and load. The app finds truck routes, checks the forecast at every checkpoint for the time the truck will be there, and recommends a route with the reason. It also says whether leaving later would be safer. A heatmap shows the weather along the trip for the 48 hours after departure.
 
 **Stack:** React, TypeScript, Material UI, MapLibre · Django, Django REST Framework · TomTom (routes and places) · Open-Meteo (weather)
 
@@ -51,6 +51,18 @@ The last two are balanced: average risks within 0.25 of the lowest (on the 1–5
 
 If every route has No Travel conditions, the app says so and recommends none.
 
+### Best time to leave
+
+This goes beyond the brief: a driver also needs to know whether to wait. The app rates every route again for departures every 3 hours, up to 24 hours later, and shows the best route for each.
+
+It starts from the planned time and moves on only when a later departure is **clearly** safer than the best so far:
+
+- a trip with No Travel conditions becomes safe, or
+- Severe miles, or Severe and High miles together, fall by at least 10, or
+- danger is no worse and average risk falls by more than 0.25.
+
+So it never suggests waiting hours to avoid a mile or two. It uses the forecasts already fetched and the drive times of the planned departure. **Plan for this time** then asks TomTom for routes with that time's traffic.
+
 ### Where the brief left room
 
 | Question | Decision |
@@ -73,13 +85,13 @@ If every route has No Travel conditions, the app says so and recommends none.
 
 ```
 backend/trips/
-  domain/      Risk, checkpoint, ranking and corridor rules. Pure Python, no Django.
+  domain/      Risk, checkpoint, ranking, departure and corridor rules. Pure Python, no Django.
   providers/   TomTom and Open-Meteo clients
-  services/    Use cases: plan a trip, analyse it, build the heatmap
+  services/    Use cases: plan a trip, analyse it, compare departures, build the heatmap
   api/         HTTP layer
 frontend/src/
   api/         Server requests and types
-  features/    trip-form, routes, checkpoints, heatmap, map
+  features/    trip-form, routes, departures, checkpoints, heatmap, map
   pages/  layout/  theme/  lib/
 ```
 
@@ -88,6 +100,7 @@ frontend/src/
 | `GET /api/v1/places?q=` | Place suggestions |
 | `POST /api/v1/trips` | Find and save routes |
 | `GET /api/v1/trips/{id}/analysis?interval=10\|25\|50` | Checkpoints, risk, recommendation |
+| `GET /api/v1/trips/{id}/departures?interval=10\|25\|50` | Risk when leaving up to 24 hours later |
 | `GET /api/v1/trips/{id}/heatmap` | Corridor weather for hours 0–48 |
 
 ### Performance
@@ -95,7 +108,7 @@ frontend/src/
 - All 49 heatmap hours load once. Moving the slider repaints a small canvas on the map: no requests and no page re-render.
 - MapLibre's built-in heatmap shows point density, so closely spaced samples would look like worse weather. This one interpolates actual values.
 - Open-Meteo allows 600 places a minute. The heatmap reuses the checkpoints' forecasts and adds at most 60 points, so a typical trip needs about 200.
-- Forecasts are fetched as whole days on a shared 0.1° grid and cached for 30 minutes. Changing the departure time or load usually needs no new lookups.
+- Forecasts are fetched as whole days on a shared 0.1° grid and cached for 30 minutes. Changing the departure time or load, or comparing later departures, usually needs no new lookups.
 - If the limit is still reached, forecasts already received are kept and the page continues by itself.
 
 ## Tests

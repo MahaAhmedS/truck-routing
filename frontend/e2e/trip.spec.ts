@@ -115,6 +115,56 @@ test('editing a trip keeps what was entered', async ({ page }) => {
   await expect(page.getByLabel('Load weight')).toHaveValue('42,000');
 });
 
+const departureTimes = (page: Page) =>
+  page.getByRole('group', { name: 'Departure times' });
+
+test('compares later departures and plans for one of them @phone', async ({ page }) => {
+  await planTrip(page);
+  const times = departureTimes(page).getByRole('button');
+  await expect(times).toHaveCount(9);
+  await expect(
+    times.filter({ has: page.locator('[data-testid=StarRoundedIcon]') }),
+  ).toHaveCount(1);
+  const firstTrip = page.url();
+
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await times.nth(8).click();
+  await expect(times.nth(8)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/24 hours later/).last()).toBeVisible();
+  expect(requests.filter((url) => url.includes('/api/'))).toEqual([]);
+
+  // What the comparison promised is what the new trip shows.
+  const promised = (await times.nth(8).getAttribute('aria-label')) ?? '';
+  const [time = '', , ...rest] = promised.replace(', best time', '').split(', ');
+  const [route = '', ...risk] = rest;
+  await page.getByRole('button', { name: 'Plan for this time' }).click();
+  await expect(page).not.toHaveURL(firstTrip);
+  await expect(routeCards(page).first()).toContainText(route);
+  for (const part of risk) await expect(routeCards(page).first()).toContainText(part);
+  await expect(times.first()).toHaveAttribute(
+    'aria-label',
+    new RegExp(`^${time}, planned`),
+  );
+
+  await page.goBack();
+  await expect(page).toHaveURL(firstTrip);
+  await expect(times).toHaveCount(9);
+});
+
+test('results still work when later departures cannot be checked', async ({ page }) => {
+  let fail = true;
+  await page.route('**/departures?*', (route) =>
+    fail ? route.fulfill({ status: 500, body: 'oops' }) : route.continue(),
+  );
+  await planTrip(page);
+  await expect(page.getByText('Later departures couldn’t be checked.')).toBeVisible();
+  await expect(routeCards(page)).toHaveCount(3);
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(departureTimes(page).getByRole('button')).toHaveCount(9);
+});
+
 test('a trip too long for 10 miles offers 25', async ({ page }) => {
   await page.goto('/?interval=10');
   await choosePlace(page, 'Origin', 'New York');

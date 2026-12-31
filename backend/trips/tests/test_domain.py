@@ -4,6 +4,7 @@ import pytest
 
 from trips.domain.checkpoints import place_checkpoints
 from trips.domain.corridor import build_corridor
+from trips.domain.departures import best_departure, explain_wait, is_clearly_safer
 from trips.domain.forecast import HourlyForecast
 from trips.domain.ranking import recommend, total_risk
 from trips.domain.risk import (
@@ -345,3 +346,76 @@ def test_a_genuine_alternative_is_a_fair_detour():
     southern = drive((41.6, -105), (40.5, -106), (40.5, -111), (41.6, -112))
     assert 1.05 < worst_local_detour(southern, INTERSTATE) < 1.5
     assert worst_local_detour(INTERSTATE, INTERSTATE) == 1
+
+
+def on_road(low=100.0, unknown=0.0, seconds=3600.0, **miles):
+    """Totals for one route, such as on_road(severe=12, high=30)."""
+    levels = {"moderate": MODERATE, "high": HIGH, "severe": SEVERE, "no_travel": NO_TRAVEL}
+    spans = [(low, LOW), (unknown, None)]
+    spans += [(length, levels[name]) for name, length in miles.items()]
+    return total_risk(seconds, spans)
+
+
+@pytest.mark.parametrize(
+    ("sooner", "later", "worth_it"),
+    [
+        # A closed road that opens is always worth it, and never the reverse.
+        (on_road(no_travel=1), on_road(severe=50), True),
+        (on_road(), on_road(no_travel=1), False),
+        (on_road(no_travel=50), on_road(no_travel=1), False),
+        # Ten miles is the least that counts.
+        (on_road(severe=10), on_road(), True),
+        (on_road(severe=9), on_road(), False),
+        (on_road(high=10), on_road(), True),
+        (on_road(high=9), on_road(), False),
+        (on_road(severe=4, high=6), on_road(), True),
+        # Severe always matters more than High, in both directions.
+        (on_road(severe=20), on_road(high=60), True),
+        (on_road(high=60), on_road(severe=1), False),
+        # A small gain in Severe does not excuse more danger overall.
+        (on_road(severe=5), on_road(high=30), False),
+        # With equal danger, only a clear drop in average risk counts.
+        (on_road(low=60, moderate=40), on_road(), True),
+        (on_road(low=80, moderate=20), on_road(), False),
+        # Missing weather counts as Severe, so it never looks like an improvement.
+        (on_road(high=30), on_road(unknown=30), False),
+        (on_road(), on_road(), False),
+    ],
+)
+def test_a_later_departure_must_be_clearly_safer(sooner, later, worth_it):
+    assert is_clearly_safer(later, sooner) is worth_it
+
+
+def test_the_soonest_good_departure_wins():
+    planned, soon, latest = on_road(severe=40), on_road(severe=10), on_road(severe=5)
+    # Waiting longer for the last five miles is not worth it.
+    assert best_departure([planned, planned, soon, latest]) == 2
+    assert best_departure([planned, soon, on_road()]) == 2
+    assert best_departure([on_road(), on_road()]) == 0
+    assert best_departure([on_road(no_travel=5), on_road(no_travel=1)]) == 0
+
+
+@pytest.mark.parametrize(
+    ("planned", "later", "expected"),
+    [
+        (on_road(severe=13), on_road(), "It avoids 13 miles of Severe conditions."),
+        (
+            on_road(severe=13, high=25),
+            on_road(),
+            "It avoids 13 miles of Severe conditions and 25 miles of High risk.",
+        ),
+        (
+            on_road(severe=20),
+            on_road(high=5),
+            "It avoids 20 miles of Severe conditions, but has 5 miles more of High risk.",
+        ),
+        (on_road(low=60, moderate=40), on_road(), "It has a clearly lower average risk."),
+        (
+            on_road(no_travel=5),
+            on_road(),
+            "Every route has No Travel conditions at your planned time.",
+        ),
+    ],
+)
+def test_the_wait_is_explained(planned, later, expected):
+    assert explain_wait(planned, later) == expected

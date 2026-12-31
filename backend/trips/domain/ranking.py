@@ -135,13 +135,13 @@ def _explain(best: RouteTotals, routes: Sequence[RouteTotals]) -> str:
     best_key, fastest_key = danger_key(best), danger_key(fastest)
     name = route_name(fastest_index)
     if fastest.has_no_travel:
-        gain = f"avoids {_miles(fastest.miles(RiskLevel.NO_TRAVEL))} of No Travel conditions"
+        gain = f"avoids {format_miles(fastest.miles(RiskLevel.NO_TRAVEL))} of No Travel conditions"
     elif best_key[2] < fastest_key[2]:
-        gain = f"avoids {_miles(fastest_key[2] - best_key[2])} of Severe conditions"
+        gain = f"avoids {format_miles(fastest_key[2] - best_key[2])} of Severe conditions"
     elif best_key[3] < fastest_key[3]:
-        gain = f"avoids {_miles(fastest_key[3] - best_key[3])} of High risk"
+        gain = f"avoids {format_miles(fastest_key[3] - best_key[3])} of High risk"
     elif (moderate := _moderate(fastest) - _moderate(best)) >= 1:
-        gain = f"avoids {_miles(moderate)} of Moderate risk"
+        gain = f"avoids {format_miles(moderate)} of Moderate risk"
     else:
         gain = "has a lower average risk"
     return f"It {gain} compared with {name}, the fastest, and takes {_minutes(extra_minutes)} more."
@@ -161,7 +161,7 @@ def _moderate(totals: RouteTotals) -> float:
 
 def _exposure(totals: RouteTotals) -> str:
     parts = [
-        f"{_miles(miles)} of {label}"
+        f"{format_miles(miles)} of {label}"
         for label, miles in (
             ("Severe", totals.miles(RiskLevel.SEVERE)),
             ("High", totals.miles(RiskLevel.HIGH)),
@@ -169,13 +169,13 @@ def _exposure(totals: RouteTotals) -> str:
         if miles > 0
     ]
     if totals.unknown_miles > 0:
-        parts.append(f"{_miles(totals.unknown_miles)} with no forecast")
+        parts.append(f"{format_miles(totals.unknown_miles)} with no forecast")
     if parts:
         return f"It includes {' and '.join(parts)}."
     return "It has no Severe or High risk miles."
 
 
-def _miles(value: float) -> str:
+def format_miles(value: float) -> str:
     rounded = max(1, round(value))
     return f"{rounded:,} mile{'' if rounded == 1 else 's'}"
 

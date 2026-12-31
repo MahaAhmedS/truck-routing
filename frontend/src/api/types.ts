@@ -72,6 +72,25 @@ export interface Analysis {
   routes: Route[];
 }
 
+/** The best route when leaving at one time. */
+export interface DepartureOption {
+  /** Hours after the planned departure. */
+  wait_hours: number;
+  departure_at: string;
+  arrival_at: string;
+  is_safe: boolean;
+  route_id: number;
+  route_name: string;
+  miles_by_level: Record<RiskLevel, number>;
+}
+
+export interface DepartureComparison {
+  /** 0 means leave at the planned time. */
+  best_wait_hours: number;
+  reason: string;
+  options: DepartureOption[];
+}
+
 export interface Heatmap {
   start_at: string;
   hours: number;

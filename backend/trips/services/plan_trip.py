@@ -18,6 +18,7 @@ from .geography import in_service_area, timezone_at
 
 logger = logging.getLogger(__name__)
 
+MAX_DAYS_AHEAD = 10
 WANTED_ROUTES = 3
 # TomTom's most: some are near copies and some are far slower, so there is a choice to make.
 REQUESTED_ALTERNATIVES = 5
