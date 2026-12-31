@@ -1,0 +1,75 @@
+.map-stop {
+  width: 18px;
+  height: 18px;
+  border: 4px solid #10202a;
+  background: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+.map-stop--origin {
+  border-radius: 50%;
+}
+.map-stop--destination {
+  border-radius: 3px;
+  background: #10202a;
+}
+.map-route-label {
+  padding: 5px 9px;
+  border: 1px solid #10202a33;
+  border-radius: 8px;
+  background: #fff;
+  color: #10202a;
+  font:
+    500 0.8125rem 'Inter Variable',
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 1;
+}
+.map-route-label:hover {
+  border-color: #0b5563;
+}
+.map-route-label:focus-visible {
+  outline: 3px solid #1c8fa3;
+  outline-offset: 2px;
+}
+.map-route-label.is-selected {
+  border-color: #0b5563;
+  background: #0b5563;
+  color: #fff;
+  z-index: 2;
+}
+.map-truck {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #10202a;
+  color: #fff;
+  box-shadow: 0 2px 6px #0006;
+  pointer-events: none;
+  z-index: 3;
+}
+.maplibregl-popup {
+  z-index: 4;
+}
+.maplibregl-popup-content {
+  padding: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+.maplibregl-popup-tip {
+  display: none;
+}
+@media (max-width: 600px) {
+  .map-route-label span {
+    display: none;
+  }
+}
+
+.maplibregl-ctrl-attrib a {
+  text-decoration: underline;
+}

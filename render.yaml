@@ -1,0 +1,13 @@
+# Render Blueprint: New > Blueprint, pick this repository, and enter the TomTom key when asked.
+services:
+  - type: web
+    name: weather-truck-routing
+    runtime: docker
+    plan: free
+    region: virginia
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: TOMTOM_API_KEY
+        sync: false # Entered in the dashboard, never stored in the repository.
